@@ -6,6 +6,7 @@ on:
   pull_request:
   schedule:
     - cron: "17 4 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,6 +27,29 @@ jobs:
       - run: uv run pytest
       - name: Secret check
         run: git ls-files -z | xargs -0 uv run python scripts/check_secrets.py
+
+  # The locked Home Assistant is tested above; these are the oldest supported release
+  # (hacs.json) and, nightly, the newest one including betas: an early warning.
+  ha-compat:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ha: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["==2026.11.0", ">=2026.12.0b0"]' || '["==2026.11.0"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+      - run: uv sync --locked --all-groups
+      # Only HA and its harness may be betas; both are named because uv allows prereleases
+      # for direct requirements only.
+      - run: >-
+          uv pip install
+          --upgrade-package homeassistant --upgrade-package pytest-homeassistant
+          "homeassistant${{ matrix.ha }}" "pytest-homeassistant[bluetooth]${{ matrix.ha }}"
+      - run: uv run --no-sync pytest
 
   hassfest:
     runs-on: ubuntu-latest
