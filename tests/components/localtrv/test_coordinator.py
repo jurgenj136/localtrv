@@ -201,7 +201,8 @@ async def test_entity_base_classes(hass: HomeAssistant, sim: Sim) -> None:
     entity = VicareValveEntity(coordinator, valve, "battery")
     assert entity.unique_id == f"{eui_hex(valve.eui)}_battery"
     assert entity.unique_id.startswith("0200000000010001_")
-    info: dict[str, Any] = dict(entity.device_info or {})
+    assert entity.device_info is not None
+    info = entity.device_info.as_dict()
     assert info["identifiers"] == {(DOMAIN, eui_hex(valve.eui))}
     assert info["manufacturer"] == "Viessmann"
     assert info["model"] == "ZK03840"
@@ -220,4 +221,4 @@ async def test_entity_base_classes(hass: HomeAssistant, sim: Sim) -> None:
     assert bridge_entity.unique_id == "aabbcc001122_connection"
     bridge_info = bridge_entity.device_info
     assert bridge_info is not None
-    assert bridge_info["identifiers"] == {(DOMAIN, sim.entry.data["address"])}
+    assert bridge_info.identifiers == {(DOMAIN, sim.entry.data["address"])}

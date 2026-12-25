@@ -20,6 +20,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.json import json_bytes
+from homeassistant.helpers.storage import Store
+from homeassistant.util.file import WriteError
 from pytest_homeassistant.common import (  # type: ignore[import-untyped]
     async_fire_time_changed,
 )
@@ -298,6 +300,18 @@ async def test_cache_saved_after_change(
     stored = _stored(hass_storage, sim)
     assert stored is not None
     assert set(stored.valves) == {str(v.eui) for v in sim.inst.valves}
+
+
+async def test_unload_survives_a_failed_cache_write(
+    hass: HomeAssistant, sim: Sim, caplog: pytest.LogCaptureFixture
+) -> None:
+    """HA 2027.1 raises write errors from ``Store.async_save`` instead of logging them."""
+    assert await sim.setup()
+    connection = sim.runtime.connection
+    with patch.object(Store, "async_save", side_effect=WriteError("disk full")):
+        assert await sim.unload()
+    assert connection.state is ConnectionState.STOPPED
+    assert "Could not save the valve cache: disk full" in caplog.text
 
 
 # --- repair issues -------------------------------------------------------------------------

@@ -180,7 +180,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VicareConfigEntry) -> bo
 
     try:
         bridge_device = dr.async_get(hass).async_get_or_create(
-            config_entry_id=entry.entry_id, **bridge_device_info(address, entry.title)
+            config_entry_id=entry.entry_id, **bridge_device_info(address, entry.title).as_dict()
         )
         coordinator.bridge_device_id = bridge_device.id
         # async_listen, not async_listen_once: removing a fired once-listener at unload logs an

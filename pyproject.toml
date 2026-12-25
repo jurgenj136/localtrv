@@ -41,7 +41,7 @@ dev = [
     "pre-commit>=4.6.2",
     # HA core's own test harness; release tracks Home Assistant, upgrade them together.
     # The bluetooth extra pins HA's bluetooth/usb/hassio requirements.
-    "pytest-homeassistant[bluetooth]==2026.11.0",
+    "pytest-homeassistant[bluetooth]==2026.12.3",
 ]
 
 [tool.hatch.build.targets.wheel]

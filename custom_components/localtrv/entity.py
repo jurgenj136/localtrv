@@ -45,7 +45,7 @@ def valve_device_info(valve: Valve, bridge_device_id: str | None) -> DeviceInfo:
         sw_version=valve.sw_build,
     )
     if bridge_device_id is not None:
-        info["via_device_id"] = bridge_device_id
+        info.via_device_id = bridge_device_id
     return info
 
 

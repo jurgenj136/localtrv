@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -89,6 +90,36 @@ def _only_our_discovery_flows() -> Iterator[None]:
 
     with patch.object(discovery_flow, "async_create_flow", only_ours):
         yield
+
+
+class _DeprecationNotices(logging.Handler):
+    """Collects HA's usage reports that name this integration."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.notices: set[str] = set()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        message = record.getMessage()
+        if f"'{DOMAIN}'" in message:
+            self.notices.add(message)
+
+
+@pytest.fixture(autouse=True)
+def _no_ha_deprecations() -> Iterator[None]:
+    """Fail on HA's "custom integration 'localtrv' ... will stop working in ..." notices.
+
+    For custom integrations HA only logs them, so without this a removal goes unnoticed. Not
+    ``caplog``: pytest-homeassistant's version switches every test that uses it to DEBUG.
+    """
+    logger = logging.getLogger("homeassistant.helpers.frame")
+    handler = _DeprecationNotices()
+    logger.addHandler(handler)
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+    assert not handler.notices, "\n".join(sorted(handler.notices))
 
 
 # --- simulator harness -----------------------------------------------------------------------

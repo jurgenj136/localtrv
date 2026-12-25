@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -132,8 +132,15 @@ class VicareCoordinator(DataUpdateCoordinator[BridgeSnapshot]):
         return dict(self.bridge.export_cache().to_json())
 
     async def async_save_cache(self) -> None:
-        """Write the cache now (replaces a pending delayed save)."""
-        await self._store.async_save(self._cache_data())
+        """Write the cache now (replaces a pending delayed save).
+
+        HA 2027.1 raises write errors here (older versions log them). The cache only speeds up
+        the next start, so a failed write must not fail the unload.
+        """
+        try:
+            await self._store.async_save(self._cache_data())
+        except HomeAssistantError as err:
+            _LOGGER.error("Could not save the valve cache: %s", err)
 
 
 @dataclass(slots=True, eq=False)
