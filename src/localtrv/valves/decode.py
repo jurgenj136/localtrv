@@ -56,9 +56,15 @@ def _decode(
     spec: AttrSpec, data_type: int | None, value: object
 ) -> tuple[_Value, _IssueKind | None]:
     """Decode one value; returns ``(result, issue)``. ``result`` is ``None`` when invalid."""
+    kind = spec.decode
+    if kind is ValueKind.RAW_UINT:
+        if isinstance(value, int) and _is_int(value) and value >= 0:
+            return value, None
+        return None, "type"
     if data_type != spec.zcl_type:
         return None, "type"
-    kind = spec.decode
+    if kind is ValueKind.RAW_BOOL:
+        return (value, None) if isinstance(value, bool) else (None, "type")
     if kind is ValueKind.STRING:
         if not isinstance(value, str):
             return None, "type"

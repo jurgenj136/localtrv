@@ -441,10 +441,13 @@ succeeded; reads were done 4 attributes per request (6+ never tried).
 | 0201/001B | controlSequenceOfOperation | enum8 0x30 | 2 (heating only) | optional |
 | 0201/001C | systemMode | enum8 0x30 | **9 = sleep** on all valves while they regulate; do not map to "off" | read |
 | 0201/4000 mfr 0x1221 | window_open (internal) | enum8 0x30 | 1 everywhere; z2m: 3 = open/no heat, 4 = open/heat; 1 = closed is a **hypothesis** | raw/diagnostic only |
-| 0201/4003, 4012, 4007 mfr | window_open_force / assembly_mode / unknown | bool 0x10 | 0 | do not write 4012 |
-| 0201/4008 mfr | unknown | uint16 0x21 | 80-891, varies by valve | ignore |
+| 0201/4003 mfr | external window open input | bool 0x10 | 0; ViLocal: never reported, stays set until written back to false | read, diagnostics only |
+| 0201/4012, 4007 mfr | assembly_mode / unknown | bool 0x10 | 0 | do not write 4012 |
+| 0201/4008 mfr | valve position (ViLocal) | uint16 0x21 | motor steps, 80-891 seen, offset per valve; ViLocal: ~600 steps of travel, 0 = installation, 2000 = cleaning run | read raw, diagnostics only |
+| 0201/4009 mfr | target valve position (ViLocal) | type unconfirmed | never read live; ViLocal: 1 = calibration | read raw, diagnostics only |
 | 0001/0021 | batteryPercentageRemaining | uint8 | **0.5 % units** (126 = 63 %) | read |
-| 0204/0001 | keypadLockout | enum8 | 0 | optional |
+| 0204/0001 | keypadLockout (child lock) | enum8 | 0; ViLocal: 1 = on, writable | read daily, diagnostics only |
+| 0B05/4010 mfr? | lifetime motor steps (ViLocal) | type and mfr code unconfirmed | never read live | read daily, diagnostics only |
 | 0B05/011C, 011D | lastMessageLQI / lastMessageRSSI | uint8 / int8 0x28 | 116-212 / -71..-47 (link to parent) | diagnostic |
 | 0020/0000, 0001 | check-in / long poll interval | uint32, quarter-seconds | 1200 = 300 s / 28 = 7 s | read-only, never write |
 
@@ -559,3 +562,6 @@ now implemented. Where the build differs, the bullet says so.
 14. **OUIs.** 14:2D:41 (seen live) also covers the ZK03838 floor-heating thermostat (kristian/ViLocal
     discussion #6); ZK03840 valves also ship with 28:DB:A7 (example valve EUI in the zbtk README).
     Both only order identification; the Basic modelId decides.
+15. **Optional diagnostics (ViLocal 3.11).** 0201/4009 and 0B05/4010 were never read on our valves:
+    do they answer, with which type, and does 0B05/4010 need manufacturer code 0x1221? The
+    diagnostics download shows `null` for whatever a valve does not answer.

@@ -147,6 +147,8 @@ class BridgeCore:
         self.setpoints: dict[Eui64, SetpointStatus] = {e: SetpointStatus() for e in self.valves}
         self.tx: dict[Eui64, ValveTx] = {eui: ValveTx() for eui in self.valves}
         self.static_at: dict[Eui64, float] = {}
+        #: When each valve's optional ``DAILY`` plan was last attempted.
+        self.daily_at: dict[Eui64, float] = {}
         self.discovery = DiscoveryStatus()
         self.topology: Topology | None = None
         self.walked_at: float | None = None

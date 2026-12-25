@@ -123,6 +123,14 @@ async def test_diagnostics_allowlist(
         "setpoint",
     }
     assert valve_1["state"]["system_mode_raw"] is not None
+    optional = {
+        "window_open_external": False,
+        "valve_position_raw": 300,
+        "valve_target_raw": 310,
+        "child_lock_raw": 0,
+        "motor_steps_raw": 123456,
+    }
+    assert {key: valve_1["state"][key] for key in optional} == optional
     assert diagnostics["bridge"]["discovery"]["topology"]["complete"] is True
     records = diagnostics["npdu_records"]
     assert records

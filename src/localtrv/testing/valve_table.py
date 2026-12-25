@@ -74,13 +74,15 @@ _DEFAULT: Final[tuple[tuple[RawKey, ZclDataType, ZclValue], ...]] = (
     ((CL_THERMOSTAT, 0x4000, MFR_CODE), ZclDataType.ENUM8, 1),  # window_open
     ((CL_THERMOSTAT, 0x4003, MFR_CODE), ZclDataType.BOOL, False),
     ((CL_THERMOSTAT, 0x4007, MFR_CODE), ZclDataType.BOOL, False),
-    ((CL_THERMOSTAT, 0x4008, MFR_CODE), ZclDataType.UINT16, 300),
+    ((CL_THERMOSTAT, 0x4008, MFR_CODE), ZclDataType.UINT16, 300),  # valve position, motor steps
+    ((CL_THERMOSTAT, 0x4009, MFR_CODE), ZclDataType.UINT16, 310),  # valve target
     ((CL_THERMOSTAT, 0x4012, MFR_CODE), ZclDataType.BOOL, False),
     # User interface: keypadLockout
     ((CL_UI, 0x0001, None), ZclDataType.ENUM8, 0),
     # Diagnostics: lastMessageLQI / lastMessageRSSI
     ((CL_DIAGNOSTICS, 0x011C, None), ZclDataType.UINT8, 180),
     ((CL_DIAGNOSTICS, 0x011D, None), ZclDataType.INT8, -60),
+    ((CL_DIAGNOSTICS, 0x4010, MFR_CODE), ZclDataType.UINT32, 123456),  # lifetime motor steps
 )
 
 #: Attributes a Write Attributes may change; everything else answers READ_ONLY (0x88).

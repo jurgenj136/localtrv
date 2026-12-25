@@ -38,6 +38,7 @@ from localtrv.valves import (
     CLUSTER_POWER,
     CLUSTER_THERMOSTAT,
     CONFIRM_SETPOINT,
+    DAILY,
     DEFAULT_LIMITS,
     FAST,
     HEATING_DEMAND_MAX,
@@ -52,6 +53,7 @@ from localtrv.valves import (
     BasicInfo,
     ReadPlan,
     SetpointLimits,
+    ValueKind,
     ValveState,
     apply_reads,
     clamp_setpoint,
@@ -150,7 +152,9 @@ def test_sentinels_become_unknown(spec, dtype, raw) -> None:  # type: ignore[no-
 # --- type mismatches -----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("spec", [s for s in ATTRS if s.field is not None])
+@pytest.mark.parametrize(
+    "spec", [s for s in ATTRS if s.field is not None and s.decode is not ValueKind.RAW_UINT]
+)
 def test_wrong_zcl_type_is_unknown_with_type_issue(spec) -> None:  # type: ignore[no-untyped-def]
     wrong = ZclDataType.UINT16 if spec.zcl_type != ZclDataType.UINT16 else ZclDataType.UINT32
     rec = AttributeRecord(spec.attr, wrong, 100)
@@ -304,6 +308,23 @@ def test_diagnostics_and_manufacturer_window() -> None:
     assert apply_reads(ValveState(), CLUSTER_THERMOSTAT, [rec], manufacturer=None) == ValveState()
 
 
+def test_optional_diagnostics_are_raw() -> None:
+    recs = [
+        ok(0x4003, ZclDataType.BOOL, True),
+        ok(0x4008, ZclDataType.UINT16, 891),
+        ok(0x4009, ZclDataType.UINT32, 2000),  # unconfirmed type: any unsigned value is kept
+    ]
+    state = apply_reads(ValveState(), CLUSTER_THERMOSTAT, recs, manufacturer=MFR_VIESSMANN)
+    assert state.window_open_external is True
+    assert (state.valve_position_raw, state.valve_target_raw) == (891, 2000)
+    bad = [ok(0x4003, U8, 1), ok(0x4008, ZclDataType.BOOL, True), ok(0x4009, I8, -1)]
+    state = apply_reads(state, CLUSTER_THERMOSTAT, bad, manufacturer=MFR_VIESSMANN)
+    assert state.window_open_external is None
+    assert (state.valve_position_raw, state.valve_target_raw) == (None, None)
+    issues = read_issues(CLUSTER_THERMOSTAT, bad, manufacturer=MFR_VIESSMANN)
+    assert [i.kind for i in issues] == ["type"] * 3
+
+
 # --- spec_for ---------------------------------------------------------------------------
 
 
@@ -442,7 +463,7 @@ def test_window_open_rejects_bool() -> None:
 
 
 def test_plan_grouping_rules() -> None:
-    for plan in (FAST, SLOW, STATIC):
+    for plan in (FAST, SLOW, STATIC, DAILY):
         keys = [(r.cluster, r.manufacturer) for r in plan]
         assert len(keys) == len(set(keys))  # one request per cluster + manufacturer flag
         for req in plan:
@@ -460,8 +481,9 @@ def test_exact_plan_contents() -> None:
     assert _sets(SLOW) == {
         (0x0001, None): {0x0021},
         (0x0B05, None): {0x011C, 0x011D},
-        (0x0201, MFR_VIESSMANN): {0x4000},
+        (0x0201, MFR_VIESSMANN): {0x4000, 0x4003, 0x4008, 0x4009},
     }
+    assert _sets(DAILY) == {(0x0204, None): {0x0001}, (0x0B05, MFR_VIESSMANN): {0x4010}}
     assert _sets(STATIC) == {
         (0x0201, None): {0x0003, 0x0004, 0x0015, 0x0016},
         (0x0000, None): {0x0004, 0x0005, 0x0007, 0x4000},
@@ -471,7 +493,7 @@ def test_exact_plan_contents() -> None:
 
 
 def test_plans_never_touch_forbidden_attributes() -> None:
-    for req in (*FAST, *SLOW, *STATIC, CONFIRM_SETPOINT):
+    for req in (*FAST, *SLOW, *STATIC, *DAILY, CONFIRM_SETPOINT):
         assert req.cluster not in (0x0020, 0x000A)
         assert 0x4012 not in req.attrs
 

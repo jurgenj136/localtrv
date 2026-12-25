@@ -33,6 +33,7 @@ CLUSTER_BASIC: Final = 0x0000
 CLUSTER_POWER: Final = 0x0001
 CLUSTER_POLL_CONTROL: Final = 0x0020
 CLUSTER_THERMOSTAT: Final = 0x0201
+CLUSTER_UI: Final = 0x0204
 CLUSTER_DIAGNOSTICS: Final = 0x0B05
 
 ATTR_MANUFACTURER_NAME: Final = 0x0004
@@ -52,11 +53,22 @@ ATTR_MAX_HEAT: Final = 0x0016
 ATTR_SYSTEM_MODE: Final = 0x001C
 #: Manufacturer-specific (``MFR_VIESSMANN``): window open state, raw/diagnostic only.
 ATTR_WINDOW_OPEN: Final = 0x4000
+#: Manufacturer-specific, read only for diagnostics (meanings: kristian/ViLocal 3.11).
+#: External window open input: bool, never reported by the valve.
+ATTR_WINDOW_OPEN_EXTERNAL: Final = 0x4003
+#: Actual and target valve position in motor steps, with an offset per valve.
+ATTR_VALVE_POSITION: Final = 0x4008
+ATTR_VALVE_TARGET: Final = 0x4009
 #: Manufacturer-specific assembly mode: NEVER write.
 ATTR_ASSEMBLY_MODE: Final = 0x4012
 
 ATTR_LAST_MESSAGE_LQI: Final = 0x011C
 ATTR_LAST_MESSAGE_RSSI: Final = 0x011D
+#: Diagnostics cluster, manufacturer-specific: lifetime motor steps.
+ATTR_MOTOR_STEPS: Final = 0x4010
+
+#: Thermostat UI configuration cluster: child lock (0 off, 1 on).
+ATTR_KEYPAD_LOCKOUT: Final = 0x0001
 
 # --- validation constants ----------------------------------------------------------------
 
@@ -82,11 +94,15 @@ WINDOW_CLOSED_VALUES: Final = frozenset({1})
 SLOW_EVERY_N_POLLS: Final = 6
 #: STATIC plan at discovery and then at most this often.
 STATIC_REFRESH_S: Final = 86_400.0
+#: DAILY plan: attempted at most this often per valve, answered or not.
+DAILY_REFRESH_S: Final = 86_400.0
 
 _TH, _K = CLUSTER_THERMOSTAT, ValueKind
 _I16, _U8, _I8, _E8, _STR = (
     ZclDataType.INT16, ZclDataType.UINT8, ZclDataType.INT8, ZclDataType.ENUM8, ZclDataType.CHARSTR
 )  # fmt: skip
+
+_BOOL, _U16, _U32 = ZclDataType.BOOL, ZclDataType.UINT16, ZclDataType.UINT32
 
 # fmt: off
 A_LOCAL_TEMPERATURE: Final = AttrSpec(_TH, ATTR_LOCAL_TEMPERATURE, _I16, None, _K.CENTI_CELSIUS, "local_temperature_c")  # noqa: E501
@@ -98,6 +114,11 @@ A_ABS_MAX_HEAT: Final = AttrSpec(_TH, ATTR_ABS_MAX_HEAT, _I16, None, _K.CENTI_CE
 A_MIN_HEAT: Final = AttrSpec(_TH, ATTR_MIN_HEAT, _I16, None, _K.CENTI_CELSIUS)
 A_MAX_HEAT: Final = AttrSpec(_TH, ATTR_MAX_HEAT, _I16, None, _K.CENTI_CELSIUS)
 A_WINDOW_OPEN: Final = AttrSpec(_TH, ATTR_WINDOW_OPEN, _E8, MFR_VIESSMANN, _K.ENUM8, "window_open_raw")  # noqa: E501
+A_WINDOW_OPEN_EXTERNAL: Final = AttrSpec(_TH, ATTR_WINDOW_OPEN_EXTERNAL, _BOOL, MFR_VIESSMANN, _K.RAW_BOOL, "window_open_external")  # noqa: E501
+A_VALVE_POSITION: Final = AttrSpec(_TH, ATTR_VALVE_POSITION, _U16, MFR_VIESSMANN, _K.RAW_UINT, "valve_position_raw")  # noqa: E501
+A_VALVE_TARGET: Final = AttrSpec(_TH, ATTR_VALVE_TARGET, _U16, MFR_VIESSMANN, _K.RAW_UINT, "valve_target_raw")  # noqa: E501
+A_CHILD_LOCK: Final = AttrSpec(CLUSTER_UI, ATTR_KEYPAD_LOCKOUT, _E8, None, _K.ENUM8, "child_lock_raw")  # noqa: E501
+A_MOTOR_STEPS: Final = AttrSpec(CLUSTER_DIAGNOSTICS, ATTR_MOTOR_STEPS, _U32, MFR_VIESSMANN, _K.RAW_UINT, "motor_steps_raw")  # noqa: E501
 A_BATTERY: Final = AttrSpec(CLUSTER_POWER, ATTR_BATTERY_PERCENTAGE, _U8, None, _K.HALF_PERCENT, "battery_pct")  # noqa: E501
 A_LQI: Final = AttrSpec(CLUSTER_DIAGNOSTICS, ATTR_LAST_MESSAGE_LQI, _U8, None, _K.RAW_UINT8, "lqi")
 A_RSSI: Final = AttrSpec(CLUSTER_DIAGNOSTICS, ATTR_LAST_MESSAGE_RSSI, _I8, None, _K.RAW_INT8, "rssi")  # noqa: E501
@@ -118,6 +139,11 @@ ATTRS: Final = (
     A_MIN_HEAT,
     A_MAX_HEAT,
     A_WINDOW_OPEN,
+    A_WINDOW_OPEN_EXTERNAL,
+    A_VALVE_POSITION,
+    A_VALVE_TARGET,
+    A_CHILD_LOCK,
+    A_MOTOR_STEPS,
     A_BATTERY,
     A_LQI,
     A_RSSI,
@@ -146,7 +172,17 @@ FAST: Final[ReadPlan] = (
 SLOW: Final[ReadPlan] = (
     ReadRequest(CLUSTER_POWER, (ATTR_BATTERY_PERCENTAGE,)),
     ReadRequest(CLUSTER_DIAGNOSTICS, (ATTR_LAST_MESSAGE_LQI, ATTR_LAST_MESSAGE_RSSI)),
-    ReadRequest(CLUSTER_THERMOSTAT, (ATTR_WINDOW_OPEN,), MFR_VIESSMANN),
+    ReadRequest(
+        CLUSTER_THERMOSTAT,
+        (ATTR_WINDOW_OPEN, ATTR_WINDOW_OPEN_EXTERNAL, ATTR_VALVE_POSITION, ATTR_VALVE_TARGET),
+        MFR_VIESSMANN,
+    ),
+)
+#: Optional diagnostics, last in a ``SLOW`` poll when due (``DAILY_REFRESH_S``): their support
+#: is not confirmed, and an unanswered request ends the cycle.
+DAILY: Final[ReadPlan] = (
+    ReadRequest(CLUSTER_UI, (ATTR_KEYPAD_LOCKOUT,)),
+    ReadRequest(CLUSTER_DIAGNOSTICS, (ATTR_MOTOR_STEPS,), MFR_VIESSMANN),
 )
 #: Identification: the Basic request of ``STATIC``; decides ``is_supported_valve``.
 IDENTIFY: Final = ReadRequest(
@@ -169,6 +205,7 @@ __all__ = [
     "ATTR_ABS_MIN_HEAT",
     "ATTR_ASSEMBLY_MODE",
     "ATTR_BATTERY_PERCENTAGE",
+    "ATTR_KEYPAD_LOCKOUT",
     "ATTR_LAST_MESSAGE_LQI",
     "ATTR_LAST_MESSAGE_RSSI",
     "ATTR_LOCAL_TEMPERATURE",
@@ -176,15 +213,20 @@ __all__ = [
     "ATTR_MAX_HEAT",
     "ATTR_MIN_HEAT",
     "ATTR_MODEL_ID",
+    "ATTR_MOTOR_STEPS",
     "ATTR_OCCUPIED_HEATING_SETPOINT",
     "ATTR_PI_HEATING_DEMAND",
     "ATTR_POWER_SOURCE",
     "ATTR_SW_BUILD_ID",
     "ATTR_SYSTEM_MODE",
+    "ATTR_VALVE_POSITION",
+    "ATTR_VALVE_TARGET",
     "ATTR_WINDOW_OPEN",
+    "ATTR_WINDOW_OPEN_EXTERNAL",
     "A_ABS_MAX_HEAT",
     "A_ABS_MIN_HEAT",
     "A_BATTERY",
+    "A_CHILD_LOCK",
     "A_HEATING_DEMAND",
     "A_LOCAL_TEMPERATURE",
     "A_LQI",
@@ -192,19 +234,26 @@ __all__ = [
     "A_MAX_HEAT",
     "A_MIN_HEAT",
     "A_MODEL_ID",
+    "A_MOTOR_STEPS",
     "A_POWER_SOURCE",
     "A_RSSI",
     "A_SETPOINT",
     "A_SW_BUILD_ID",
     "A_SYSTEM_MODE",
+    "A_VALVE_POSITION",
+    "A_VALVE_TARGET",
     "A_WINDOW_OPEN",
+    "A_WINDOW_OPEN_EXTERNAL",
     "BATTERY_RAW_MAX",
     "CLUSTER_BASIC",
     "CLUSTER_DIAGNOSTICS",
     "CLUSTER_POLL_CONTROL",
     "CLUSTER_POWER",
     "CLUSTER_THERMOSTAT",
+    "CLUSTER_UI",
     "CONFIRM_SETPOINT",
+    "DAILY",
+    "DAILY_REFRESH_S",
     "ENDPOINT",
     "FAST",
     "HEATING_DEMAND_MAX",

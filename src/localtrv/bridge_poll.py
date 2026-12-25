@@ -8,6 +8,10 @@ with an error status is still a response. A setpoint waiting for the lock ends t
 cycle early (between requests): the lock passes to it at once, and the valve counts as answered
 if any response arrived this cycle, else as busy (never a miss).
 
+``DAILY`` (optional diagnostics) comes last, in a ``SLOW`` poll at most every
+``DAILY_REFRESH_S``. An attempt counts even without an answer: a valve that ignores these
+requests must not hold the lock for their timeouts on every ``SLOW`` poll.
+
 A ``STATIC`` refresh replaces the limits only with limits from an at least as good source
 (``limits`` > ``abs`` > ``default``).
 
@@ -148,6 +152,9 @@ def plan_for(core: BridgeCore, eui: Eui64, *, slow: bool) -> tuple[ReadPlan, boo
     static_due = last is None or core.clock.now() - last >= valves.STATIC_REFRESH_S
     if static_due:
         plan += valves.STATIC
+    daily = core.daily_at.get(eui)
+    if slow and (daily is None or core.clock.now() - daily >= valves.DAILY_REFRESH_S):
+        plan += valves.DAILY
     return plan, static_due
 
 
@@ -168,11 +175,14 @@ async def poll_valve(core: BridgeCore, gen: Generation, eui: Eui64, *, slow: boo
                     return "busy"
                 static_ok = False
                 break
+            optional = req in valves.DAILY
+            if optional:
+                core.daily_at[eui] = core.clock.now()
             try:
                 statuses = await read(core, gen, eui, req)
             except NO_RESPONSE as exc:
                 _LOGGER.debug("valve %s: no response (%s)", eui, type(exc).__name__)
-                static_ok = False
+                static_ok = static_ok and optional  # STATIC came before DAILY
                 break
             answered = True
             if statuses is None:

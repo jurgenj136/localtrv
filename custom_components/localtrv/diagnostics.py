@@ -230,6 +230,11 @@ def _state(state: ValveState | None) -> dict[str, Any] | None:
         "lqi": state.lqi,
         "rssi": state.rssi,
         "window_open_raw": state.window_open_raw,
+        "window_open_external": state.window_open_external,
+        "valve_position_raw": state.valve_position_raw,
+        "valve_target_raw": state.valve_target_raw,
+        "child_lock_raw": state.child_lock_raw,
+        "motor_steps_raw": state.motor_steps_raw,
         "updated_at": state.updated_at,
     }
 

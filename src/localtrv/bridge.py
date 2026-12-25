@@ -17,7 +17,8 @@ Polling
     ``poll()`` is driven by the HA coordinator schedule (never by pushes). Valves run in
     parallel; each first ``try``-acquires its transaction lock (busy -> skipped, neither miss
     nor success). Plans: ``valves.FAST`` every poll, ``valves.SLOW`` every
-    ``SLOW_EVERY_N_POLLS``-th, ``valves.STATIC`` at discovery and every ``STATIC_REFRESH_S``.
+    ``SLOW_EVERY_N_POLLS``-th, ``valves.STATIC`` at discovery and every ``STATIC_REFRESH_S``,
+    ``valves.DAILY`` (optional diagnostics) last in a SLOW poll, at most daily.
     Any response resets ``misses``; all attempts failing -> ``misses += 1``; at
     ``MISSES_UNAVAILABLE`` the valve is unavailable and a topology walk is spawned. Not READY ->
     the cycle is skipped and every known valve counts a miss. Rejoin rule: >= 1 known valve,

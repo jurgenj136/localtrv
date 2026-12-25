@@ -51,9 +51,9 @@ async def polled(r: BRig) -> dict[int, list[valves.ReadRequest]]:
 async def test_poll_cadence_fast_slow_static() -> None:
     r = make_rig(n_valves=2, behind_router=0)
     await discovered(r)
-    # Discovery read IDENTIFY + limits, then the initial poll (index 0) read FAST + SLOW.
+    # Discovery read IDENTIFY + limits, then the initial poll (index 0) read FAST + SLOW + DAILY.
     limits = [req for req in valves.STATIC if req != valves.IDENTIFY]
-    expected_initial = [valves.IDENTIFY, *limits, *valves.FAST, *valves.SLOW]
+    expected_initial = [valves.IDENTIFY, *limits, *valves.FAST, *valves.SLOW, *valves.DAILY]
     assert plans(r, 0) == {v.short: expected_initial for v in r.inst.valves}
     for _ in range(1, valves.SLOW_EVERY_N_POLLS):
         assert await polled(r) == {v.short: list(valves.FAST) for v in r.inst.valves}
@@ -71,6 +71,45 @@ async def test_poll_cadence_fast_slow_static() -> None:
     state = r.snap().states[r.inst.valves[0].eui]
     assert (state.local_temperature_c, state.setpoint_c, state.heating_demand) == (19.65, 22.0, 2)
     assert (state.battery_pct, state.lqi, state.rssi, state.window_open_raw) == (63.0, 180, -60, 1)
+    await stop(r)
+
+
+async def test_daily_diagnostics_values_and_cadence() -> None:
+    r = make_rig(n_valves=1, behind_router=0)
+    await discovered(r)
+    valve = r.inst.valves[0]
+    state = r.snap().states[valve.eui]
+    assert (state.window_open_external, state.valve_position_raw) == (False, 300)
+    assert (state.valve_target_raw, state.child_lock_raw) == (310, 0)
+    assert state.motor_steps_raw == 123456
+    await r.clock.advance_to(r.core.daily_at[valve.eui] + valves.DAILY_REFRESH_S)
+    r.core.polls = 1  # due, but only a SLOW poll carries it
+    assert not set(valves.DAILY) & set((await polled(r))[valve.short])
+    r.core.polls = valves.SLOW_EVERY_N_POLLS
+    assert (await polled(r))[valve.short][-2:] == list(valves.DAILY)
+    r.core.polls = valves.SLOW_EVERY_N_POLLS
+    assert not set(valves.DAILY) & set((await polled(r))[valve.short])
+    await stop(r)
+
+
+async def test_unsupported_daily_diagnostics_do_not_disturb_the_poll() -> None:
+    """A valve without the optional attributes stays available and is not asked again."""
+    r = make_rig(n_valves=1, behind_router=0)
+    valve = r.inst.valves[0]
+    for cluster, attr, mfr in (
+        (vt.CL_THERMOSTAT, 0x4009, vt.MFR_CODE),
+        (vt.CL_UI, 0x0001, None),
+        (vt.CL_DIAGNOSTICS, 0x4010, vt.MFR_CODE),
+    ):
+        valve.remove_attribute(cluster, attr, manufacturer=mfr)
+    await discovered(r)
+    snap = r.snap()
+    state = snap.states[valve.eui]
+    assert (state.valve_target_raw, state.child_lock_raw, state.motor_steps_raw) == (None,) * 3
+    assert (state.window_open_raw, state.valve_position_raw) == (1, 300)
+    assert (snap.available[valve.eui], snap.misses[valve.eui]) == (True, 0)
+    r.core.polls = valves.SLOW_EVERY_N_POLLS
+    assert not set(valves.DAILY) & set((await polled(r))[valve.short])
     await stop(r)
 
 

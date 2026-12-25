@@ -31,6 +31,8 @@ class ValueKind(StrEnum):
     RAW_UINT8 = "raw_uint8"
     RAW_INT8 = "raw_int8"
     ENUM8 = "enum8"
+    RAW_BOOL = "raw_bool"
+    RAW_UINT = "raw_uint"
     STRING = "string"
 
 
@@ -43,6 +45,11 @@ type StateField = Literal[
     "lqi",
     "rssi",
     "window_open_raw",
+    "window_open_external",
+    "valve_position_raw",
+    "valve_target_raw",
+    "child_lock_raw",
+    "motor_steps_raw",
 ]
 
 
@@ -54,7 +61,8 @@ class AttrSpec:
     need their own request with the MS bit). ``field`` is the ``ValveState`` field it feeds, or
     ``None`` for attributes that feed ``Valve``/``SetpointLimits``/``BasicInfo`` instead.
     ``decode`` names the validation/scaling rule (``ValueKind``), implemented in
-    ``decode_attr``.
+    ``decode_attr``. ``RAW_UINT`` accepts any unsigned value whatever its wire type: it is for
+    diagnostic attributes whose type is not confirmed on hardware.
     """
 
     cluster: int
@@ -169,6 +177,10 @@ class ValveState:
     ``heating_demand`` is percent (0-100). ``battery_pct`` is percent (raw/2).
     ``system_mode`` and ``window_open_raw`` are raw enum values. ``updated_at`` is the clock time
     of the last change applied by ``apply_reads``.
+
+    Diagnostic only, meanings from ViLocal and not yet confirmed here: ``window_open_external``,
+    ``valve_position_raw`` / ``valve_target_raw`` (motor steps), ``child_lock_raw``,
+    ``motor_steps_raw`` (lifetime counter).
     """
 
     local_temperature_c: float | None = None
@@ -179,6 +191,11 @@ class ValveState:
     lqi: int | None = None
     rssi: int | None = None
     window_open_raw: int | None = None
+    window_open_external: bool | None = None
+    valve_position_raw: int | None = None
+    valve_target_raw: int | None = None
+    child_lock_raw: int | None = None
+    motor_steps_raw: int | None = None
     updated_at: float | None = None
 
 
