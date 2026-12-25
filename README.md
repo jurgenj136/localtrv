@@ -58,10 +58,14 @@ characters). Without it the R0 does not let anyone in. There is no way around th
 
 - This project does not retrieve the key for you.
 - Only obtain the key for equipment you own or are authorized to administer.
-- The third-party [ViLocal](https://github.com/kristian/ViLocal) guide describes one method, in
-  the section "Find the Channel of your ViCare Network and sniff for your Network Key". It needs a
-  Zigbee sniffer and (re)pairing a ViCare device; a spare or new device works too. Follow that
-  guide's own instructions and warnings.
+- The third-party [ViLocal](https://github.com/kristian/ViLocal) guide describes two methods, in
+  the section "Find the Channel and Network Key of your ViCare Network". Follow that guide's own
+  instructions and warnings.
+  - **Recommended there:** pair a Zigbee adapter with EmberZNet firmware as a ViCare repeater and
+    read the key from the adapter. Your valves stay paired. The adapter shows up as a repeater in
+    the ViCare app.
+  - **Fallback:** capture the key with a Zigbee sniffer while a ViCare device joins. This needs a
+    spare or new device, or re-pairing one you have.
 - Home Assistant stores the key in the config entry and uses it on every (re)connect. Home
   Assistant backups therefore contain it. Protect them.
 - Never paste the key in issues, forum posts or logs. The integration never logs it.
@@ -149,7 +153,7 @@ The R0 device has:
 - After the acknowledgement, the integration reads the target back in the background to confirm
   it. The call does not wait for that.
 - A change from Home Assistant acts like turning the valve by hand: the ViCare app shows the room
-  as "manually set, for 2 hours".
+  as manually set for a limited time (2 hours in our tests).
 - Your ViCare gateway and schedule push their own target again later: after that period, or at the
   next schedule change. The last change wins. Only the ViCare app (or waiting) ends the manual
   override; Home Assistant cannot cancel it.
@@ -245,7 +249,7 @@ Zigbee network addresses.
 - Pseudonymised: device IDs (EUI-64) and the extended network ID.
 - Included: options, connection counters, the MTU, network metadata (PAN ID, channel, short
   addresses), each valve's model, firmware, limits and state (temperatures, target, battery,
-  heating demand), and a short, redacted log of recent frames.
+  heating demand, raw diagnostic values), and a short, redacted log of recent frames.
 
 ### Reporting a bug
 
